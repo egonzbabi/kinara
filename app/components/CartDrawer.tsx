@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useCart, type CartItem } from "~/context/CartContext";
 import { formatPrice } from "~/lib/formatPrice";
+import { FREE_SHIPPING_MIN_MXN, qualifiesForFreeShipping } from "~/lib/shipping";
 import { productImage } from "~/lib/productImage";
 import { Button, LinkButton } from "./Button";
 import { cn } from "~/lib/cn";
@@ -17,6 +18,11 @@ export function CartDrawer() {
   const [promo, setPromo] = useState<{ percent: number; discount: number } | null>(null);
 
   useFocusTrap(isOpen, panelRef, close);
+
+  // Envío gratis (tarea 157): se evalúa sobre los productos ya con el descuento
+  // del código guardado (si lo hay y es válido). El servidor lo recalcula al pagar.
+  const productsAfterDiscount = subtotal - (promo?.discount ?? 0);
+  const hasFreeShipping = qualifiesForFreeShipping(productsAfterDiscount);
 
   useEffect(() => {
     const code = readSavedCode();
@@ -137,6 +143,14 @@ export function CartDrawer() {
             </div>
             <p className="mb-4 text-[12px] text-muted">
               Impuestos incluidos. Envío calculado al pagar.
+            </p>
+            <p
+              className={`mb-4 text-[13px] ${hasFreeShipping ? "font-medium text-espresso" : "text-muted"}`}
+              aria-live="polite"
+            >
+              {hasFreeShipping
+                ? "¡Tienes envío gratis! Se aplica al pagar."
+                : `Te faltan ${formatPrice(FREE_SHIPPING_MIN_MXN - productsAfterDiscount)} para envío gratis.`}
             </p>
             {promo && (
               <p className="mb-4 rounded-lg bg-bone px-3 py-2 text-[12px] text-espresso">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/checkout";
 import { useCart } from "~/context/CartContext";
@@ -7,6 +7,11 @@ import { cn } from "~/lib/cn";
 import { seoMeta } from "~/lib/seo";
 import { trackAddPaymentInfo, trackAddShippingInfo, trackBeginCheckout } from "~/lib/analytics";
 import { isPromoActive, PROMO } from "~/lib/promo";
+import {
+  applyFreeShipping,
+  FREE_SHIPPING_MIN_MXN,
+  qualifiesForFreeShipping,
+} from "~/lib/shipping";
 import { PayPalButton } from "~/components/PayPalButton";
 import { readSavedCode } from "~/lib/promo-code-storage";
 
@@ -314,16 +319,29 @@ export default function Checkout() {
     }
   };
 
-  const selectedRate = rates?.find((r) => rateKey(r) === selectedKey) ?? null;
+  const discountAmount = codePreview.status === "valid" ? codePreview.discount : 0;
+
+  // Envío gratis (tarea 157): el mínimo se evalúa sobre los productos ya con
+  // descuento. Si hay un código escrito pero aún no verificado, no se promete
+  // el envío gratis todavía (el servidor lo recalcula al pagar; así nunca se
+  // muestra un envío gratis que luego no se cobre gratis).
+  const codePending = !!appliedCode && codePreview.status !== "valid";
+  const productsAfterDiscount = subtotal - discountAmount;
+  const freeShippingApplies = !codePending && qualifiesForFreeShipping(productsAfterDiscount);
+  const shownRates = useMemo(
+    () => (rates ? applyFreeShipping(rates, freeShippingApplies) : null),
+    [rates, freeShippingApplies],
+  );
+
+  const selectedRate = shownRates?.find((r) => rateKey(r) === selectedKey) ?? null;
 
   // Solo las más baratas (las tarifas llegan ordenadas por precio); la elegida
   // siempre se queda a la vista aunque no esté entre las primeras.
   const visibleRates =
-    rates && !showAllRates
-      ? rates.filter((r, i) => i < VISIBLE_RATES || rateKey(r) === selectedKey)
-      : rates;
-  const hiddenRatesCount = rates && visibleRates ? rates.length - visibleRates.length : 0;
-  const discountAmount = codePreview.status === "valid" ? codePreview.discount : 0;
+    shownRates && !showAllRates
+      ? shownRates.filter((r, i) => i < VISIBLE_RATES || rateKey(r) === selectedKey)
+      : shownRates;
+  const hiddenRatesCount = shownRates && visibleRates ? shownRates.length - visibleRates.length : 0;
   const orderTotal = subtotal - discountAmount + (selectedRate?.total ?? 0);
 
   // En celular las tarifas aparecen debajo del formulario, fuera de pantalla:
@@ -533,8 +551,20 @@ export default function Checkout() {
       {rates && rates.length > 0 && (
         <section ref={ratesSectionRef} className="scroll-mt-4 rounded-xl bg-bone p-5">
           <h2 className="font-display text-lg text-espresso">Método de envío</h2>
+          {freeShippingApplies ? (
+            <p className="mt-2 text-sm font-medium text-espresso" aria-live="polite">
+              Tu compra tiene envío gratis: la opción más económica va por nuestra cuenta.
+            </p>
+          ) : (
+            !codePending && (
+              <p className="mt-2 text-sm text-muted" aria-live="polite">
+                Te faltan {formatPrice(FREE_SHIPPING_MIN_MXN - productsAfterDiscount)} en productos
+                para tener envío gratis.
+              </p>
+            )
+          )}
           <div className="mt-4 flex flex-col gap-2">
-            {(visibleRates ?? rates).map((rate) => (
+            {(visibleRates ?? shownRates ?? []).map((rate) => (
               <label
                 key={rateKey(rate)}
                 className={cn(
@@ -562,11 +592,13 @@ export default function Checkout() {
                     )}
                   </span>
                 </span>
-                <span className="whitespace-nowrap font-medium">{formatPrice(rate.total)}</span>
+                <span className="whitespace-nowrap font-medium">
+                  {rate.total === 0 ? "Gratis" : formatPrice(rate.total)}
+                </span>
               </label>
             ))}
           </div>
-          {rates.length > VISIBLE_RATES && (
+          {(shownRates?.length ?? 0) > VISIBLE_RATES && (
             <button
               type="button"
               onClick={() => setShowAllRates((v) => !v)}
@@ -637,7 +669,7 @@ export default function Checkout() {
                 )}
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted">Envío · {selectedRate.providerDisplayName}</dt>
-                  <dd>{formatPrice(selectedRate.total)}</dd>
+                  <dd>{selectedRate.total === 0 ? "Gratis" : formatPrice(selectedRate.total)}</dd>
                 </div>
                 <div className="mt-1.5 flex justify-between gap-4 border-t border-line pt-2.5 text-base font-medium text-espresso">
                   <dt>Total</dt>

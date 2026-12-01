@@ -19,3 +19,36 @@ export function estimateParcel(totalQty: number) {
   const weight = Math.max(0.5, totalQty * ESTIMATED_ITEM_WEIGHT_KG + PACKAGING_WEIGHT_KG);
   return { weight: Math.round(weight * 100) / 100, ...PARCEL_DIMENSIONS_CM };
 }
+
+// Envío gratis (tarea 157): a partir de este monto en productos —ya con el
+// descuento de promoción o código aplicado, sin contar el envío— la opción de
+// envío más barata queda en $0. Si la clienta elige otra más cara, paga solo la
+// diferencia contra la más barata. La guía se sigue comprando normal en Skydropx.
+export const FREE_SHIPPING_MIN_MXN = 1500;
+
+/** `productsTotal` = lo que paga por los productos, ya con descuentos y sin envío. */
+export function qualifiesForFreeShipping(productsTotal: number): boolean {
+  // Se compara en centavos enteros para no depender de decimales de punto flotante.
+  return Math.round(productsTotal * 100) >= FREE_SHIPPING_MIN_MXN * 100;
+}
+
+/** Costo de envío de una tarifa una vez aplicada la regla de envío gratis.
+ * `cheapest` es la tarifa más barata entre todas las cotizadas. */
+export function shippingFeeWithFreeShipping(
+  rateTotal: number,
+  cheapest: number,
+  qualifies: boolean,
+): number {
+  if (!qualifies) return rateTotal;
+  return Math.max(0, Math.round((rateTotal - cheapest) * 100) / 100);
+}
+
+/** Aplica la regla a una lista de tarifas (cada una con su `total`). */
+export function applyFreeShipping<T extends { total: number }>(rates: T[], qualifies: boolean): T[] {
+  if (!qualifies || rates.length === 0) return rates;
+  const cheapest = Math.min(...rates.map((r) => r.total));
+  return rates.map((r) => ({
+    ...r,
+    total: shippingFeeWithFreeShipping(r.total, cheapest, true),
+  }));
+}

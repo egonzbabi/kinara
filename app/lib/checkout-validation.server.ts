@@ -1,5 +1,10 @@
 import { supabaseAdmin } from "~/lib/supabase.server";
-import { estimateParcel, SHIPPING_FEE_MXN } from "~/lib/shipping";
+import {
+  estimateParcel,
+  qualifiesForFreeShipping,
+  shippingFeeWithFreeShipping,
+  SHIPPING_FEE_MXN,
+} from "~/lib/shipping";
 import { getShippingRates, type ShippingAddress } from "~/lib/skydropx.server";
 import { resolveDiscount } from "~/lib/discount-resolution.server";
 import { applyPromo, isPromoEligible, PROMO_CHECKOUT_GRACE_MS } from "~/lib/promo";
@@ -168,41 +173,6 @@ export async function validateCheckout(body: CheckoutRequest): Promise<Validatio
     return { ok: false, status: 400, error: `Sin stock suficiente — ${outOfStock.join("; ")}` };
   }
 
-  // ── Envío confiable: igual que el precio de producto, nunca se confía en el
-  // total de envío que manda el cliente — se vuelve a cotizar server-side y se
-  // empareja la tarifa elegida por provider_name + service_code (el id de
-  // cotización de Skydropx es efímero y cambia en cada llamada).
-  let shippingFee: number;
-  let shippingCarrier: string;
-  let shippingDays: number | null;
-  let shippingProviderName: string | null;
-  let shippingServiceCode: string | null;
-  if (shipping.providerName === "fallback") {
-    shippingFee = SHIPPING_FEE_MXN;
-    shippingCarrier = "Envío estándar";
-    shippingDays = null;
-    shippingProviderName = null;
-    shippingServiceCode = null;
-  } else {
-    const totalQty = items.reduce((n, i) => n + i.qty, 0);
-    const freshRates = await getShippingRates(address, [estimateParcel(totalQty)]);
-    const match = freshRates.find(
-      (r) => r.providerName === shipping.providerName && r.serviceCode === shipping.serviceCode,
-    );
-    if (!match) {
-      return {
-        ok: false,
-        status: 400,
-        error: "Esa tarifa de envío ya no está disponible. Vuelve a cotizar e intenta de nuevo.",
-      };
-    }
-    shippingFee = match.total;
-    shippingCarrier = `${match.providerDisplayName} · ${match.serviceName}`;
-    shippingDays = match.days;
-    shippingProviderName = match.providerName;
-    shippingServiceCode = match.serviceCode;
-  }
-
   // ── Código de descuento: se valida aquí (correo, uso, vigencia) contra el
   // subtotal de PRODUCTOS que ya se recalculó arriba — nunca contra lo que
   // mande el cliente, ni contra el total con envío incluido (ver tarea 070).
@@ -225,6 +195,53 @@ export async function validateCheckout(body: CheckoutRequest): Promise<Validatio
     }
     unitAmountCents = resolution.unitAmountCents;
     discountApplies = true;
+  }
+
+  // Envío gratis (tarea 157): se evalúa sobre lo que realmente paga por los
+  // productos, ya con el descuento del código y sin el envío.
+  const productsTotalCents = trustedItems.reduce(
+    (n, i, idx) => n + i.quantity * unitAmountCents[idx],
+    0,
+  );
+  const freeShipping = qualifiesForFreeShipping(productsTotalCents / 100);
+
+  // ── Envío confiable: igual que el precio de producto, nunca se confía en el
+  // total de envío que manda el cliente — se vuelve a cotizar server-side y se
+  // empareja la tarifa elegida por provider_name + service_code (el id de
+  // cotización de Skydropx es efímero y cambia en cada llamada).
+  let shippingFee: number;
+  let shippingCarrier: string;
+  let shippingDays: number | null;
+  let shippingProviderName: string | null;
+  let shippingServiceCode: string | null;
+  if (shipping.providerName === "fallback") {
+    // Con la tarifa de respaldo la regla es simple: gratis si califica.
+    shippingFee = freeShipping ? 0 : SHIPPING_FEE_MXN;
+    shippingCarrier = "Envío estándar";
+    shippingDays = null;
+    shippingProviderName = null;
+    shippingServiceCode = null;
+  } else {
+    const totalQty = items.reduce((n, i) => n + i.qty, 0);
+    const freshRates = await getShippingRates(address, [estimateParcel(totalQty)]);
+    const match = freshRates.find(
+      (r) => r.providerName === shipping.providerName && r.serviceCode === shipping.serviceCode,
+    );
+    if (!match) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Esa tarifa de envío ya no está disponible. Vuelve a cotizar e intenta de nuevo.",
+      };
+    }
+    // Envío gratis (tarea 157): la tarifa más barata cotizada queda en $0 y
+    // las demás cobran solo la diferencia. Se calcula aquí, nunca en el cliente.
+    const cheapest = Math.min(...freshRates.map((r) => r.total));
+    shippingFee = shippingFeeWithFreeShipping(match.total, cheapest, freeShipping);
+    shippingCarrier = `${match.providerDisplayName} · ${match.serviceName}`;
+    shippingDays = match.days;
+    shippingProviderName = match.providerName;
+    shippingServiceCode = match.serviceCode;
   }
 
   return {
