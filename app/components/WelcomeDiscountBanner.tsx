@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFetcher, useLocation } from "react-router";
 import { Button } from "./Button";
 import { formatPrice } from "~/lib/formatPrice";
@@ -11,7 +11,25 @@ export function WelcomeDiscountBanner() {
   const fetcher = useFetcher<ActionData>();
   const isSubmitting = fetcher.state === "submitting";
   const [email, setEmail] = useState("");
+  // Campo trampa (tarea 158): invisible para una persona; solo un bot lo llena.
+  const [trap, setTrap] = useState("");
+  // Token firmado del servidor con la hora en que se abrió el formulario; el
+  // servidor rechaza los envíos sin token o demasiado rápidos (tarea 158).
+  const tokenRef = useRef<{ token: string; receivedAt: number } | null>(null);
   const location = useLocation();
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/newsletter-token", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((d: { token?: string }) => {
+        if (!cancelled && d.token) tokenRef.current = { token: d.token, receivedAt: Date.now() };
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const data = fetcher.data;
   const success = data && "ok" in data;
@@ -76,16 +94,38 @@ export function WelcomeDiscountBanner() {
             method="post"
             action="/api/newsletter-signup"
             className="mx-auto mt-7 flex max-w-md flex-col gap-3 sm:flex-row"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               // fetcher.Form manda application/x-www-form-urlencoded; la acción
               // espera JSON — se intercepta y se manda el JSON a mano.
               e.preventDefault();
+              // Si alguien envía casi al instante (autocompletado), se espera lo
+              // que falta para que el servidor no lo tome por un envío automático.
+              const t = tokenRef.current;
+              if (t) {
+                const wait = 3200 - (Date.now() - t.receivedAt);
+                if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+              }
               fetcher.submit(
-                { email },
+                { email, token: t?.token ?? "", website: trap },
                 { method: "post", action: "/api/newsletter-signup", encType: "application/json" },
               );
             }}
           >
+            {/* Trampa para bots: fuera de pantalla, fuera del orden de tabulación
+                y oculta a lectores de pantalla. */}
+            <div aria-hidden="true" className="pointer-events-none absolute -left-[9999px] h-0 w-0 overflow-hidden">
+              <label>
+                No llenar este campo
+                <input
+                  type="text"
+                  name="hp-extra"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={trap}
+                  onChange={(e) => setTrap(e.target.value)}
+                />
+              </label>
+            </div>
             <input
               type="email"
               name="email"
