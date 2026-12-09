@@ -28,7 +28,7 @@ Que los puntitos de color de la tarjeta sean botones: al tocar uno, la foto de l
 ## Criterios de aceptación
 
 - [x] Tocar un color con foto cambia la imagen de la tarjeta a esa foto, sin navegar.
-- [x] El color elegido se ve marcado; el alt de la imagen dice «<producto> — <color>».
+- [x] El color elegido se ve marcado, con su nombre escrito junto a los puntitos (añadido 2026-12-08 a petición de la usuaria); el alt de la imagen dice «<producto> — <color>».
 - [x] Colores sin foto propia no son botones y no cambian la imagen.
 - [x] El «Añadir rápido» arranca con el color ya elegido en la vista previa, y elegir color ahí también cambia la foto.
 - [x] Con un color elegido, el cambio de foto al pasar el mouse no muestra la foto de otro color.
@@ -43,3 +43,4 @@ Que los puntitos de color de la tarjeta sean botones: al tocar uno, la foto de l
 
 - 2026-12-08: tarea abierta; implementación en curso.
 - 2026-12-08 (2): implementado en local, sin subir. Probado en /tienda con datos reales: 59 de 66 tarjetas tienen colores con botón; al tocar «Negro» en ÉLITE TOP la foto pasó a la del color negro (alt «ÉLITE TOP — Negro», anillo en el punto, la URL no cambió); «Añadir rápido» abrió con «Negro · Elige talla»; a 375 px tocar «Vino» en NOVA TOP cambió la foto y el diseño no se movió; tocar el nombre sí abrió el producto. Los puntitos salen del `<a>` (un botón dentro de un enlace no es válido), por eso la fila de colores quedó fuera del enlace y las etiquetas de precio de promoción de esa fila son enlaces al producto. Sin probar: con el filtro de color de /tienda activo, y las secciones del inicio (usan el mismo componente). Falta el «sí súbelo».
+- 2026-12-08 (3): la usuaria pidió que al tocar el círculo aparezca el nombre del color. Se agregó el nombre (texto chico gris, `text-[12px] leading-[14px]`, con « · Agotado» si el color no tiene stock) junto a los puntitos. Probado con datos reales: en escritorio sale «Mulberry» al lado y la altura de la fila no cambia (14 px → 14 px); a 375 px en una tarjeta con 7 colores el nombre baja a una segunda línea y tampoco mueve nada (32 px → 32 px). Typecheck limpio. Sin subir; falta el «sí súbelo».

@@ -425,6 +425,14 @@ export function ProductCard({
             />
           );
         })}
+        {/* Nombre del color elegido (tarea 159). `leading-[14px]` = alto del
+            puntito, para que al aparecer no mueva nada. */}
+        {previewColor && product.colorImages?.[previewColor] && (
+          <span className="ml-1 text-[12px] leading-[14px] text-muted" aria-hidden="true">
+            {previewColor}
+            {isColorSoldOut(product, previewColor) && " · Agotado"}
+          </span>
+        )}
         {/* Precio de la promoción de temporada (tarea 148) en esta fila y no en
             la del precio: ahí le quitaba espacio al nombre del producto. */}
         {product.promoPreviewPrice !== undefined && (
