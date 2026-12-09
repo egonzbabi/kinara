@@ -198,5 +198,6 @@ Ninguna tarea se marca `done` solo por cumplir sus propios criterios de aceptaci
 | 156 | [156-qr-promotoras-con-texto.md](156-qr-promotoras-con-texto.md) | in-progress | QR de promotoras con la marca KINARA y el texto «Descuento exclusivo para las clientas de…» |
 | 157 | [157-envio-gratis-1500.md](157-envio-gratis-1500.md) | in-progress | Envío gratis en compras de $1,500 o más |
 | 158 | [158-proteccion-bots-registro-descuento.md](158-proteccion-bots-registro-descuento.md) | in-progress | Protección contra bots en el registro del 10% de bienvenida |
+| 159 | [159-vista-previa-color-en-tarjeta.md](159-vista-previa-color-en-tarjeta.md) | in-progress | Vista previa de color en la tarjeta de producto (cambiar la foto al tocar un color) |
 
 Sin orden fijo — se ejecutan según se indique. La tarea 004 tiene un prerrequisito a cargo del usuario (crear la property de GA4) antes de poder implementarse.

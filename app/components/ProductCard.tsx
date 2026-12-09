@@ -48,7 +48,11 @@ export function ProductCard({
     : [];
   const familyColorWithPhoto = familyColors.find((c) => product.colorImages?.[c.name]);
   const matchingColor = familyColorWithPhoto?.name ?? familyColors[0]?.name;
+  // Color elegido en los puntitos de la tarjeta (tarea 159): cambia la foto
+  // como vista previa, sin entrar al producto. Persiste aunque el mouse salga.
+  const [previewColor, setPreviewColor] = useState<string | null>(null);
   const defaultColor = () => {
+    if (previewColor) return previewColor;
     if (matchingColor) return matchingColor;
     return product.colors.length <= 1 ? (product.colors[0]?.name ?? "Único") : null;
   };
@@ -73,10 +77,26 @@ export function ProductCard({
     (items.find((i) => i.key === lineKey({ productId: product.id, color: color!, size: size! }))
       ?.qty ?? 0) >= stockFor(color!, size!);
 
+  // Solo se muestra la foto PROPIA del color elegido, nunca la de otro color.
+  const previewPhoto = previewColor ? product.colorImages?.[previewColor] : undefined;
   const displayImage =
+    previewPhoto ||
     (familyColorWithPhoto && product.colorImages?.[familyColorWithPhoto.name]) ||
     product.gallery[0];
-  const hasSecond = product.gallery.length > 1;
+  const shownColor = previewPhoto ? previewColor : matchingColor;
+  // Con un color elegido no se hace el cambio a la 2.ª foto al pasar el mouse:
+  // podría ser de otro color.
+  const hasSecond = product.gallery.length > 1 && !previewPhoto;
+  const selectColor = (name: string) => {
+    setPreviewColor(name);
+    setColor(name);
+  };
+  // Precarga la foto del color al pasar el mouse/enfocar, para que el cambio
+  // sea inmediato. Mismo tamaño que ya usa la tarjeta (no suma transformaciones).
+  const preloadColor = (name: string) => {
+    const url = product.colorImages?.[name];
+    if (url) new Image().src = productImage(url, { width: 400, height: 500 });
+  };
   // Agotado por color (tarea 153): el color elegido no tiene tallas, o el
   // producto completo no tiene stock en ningún color.
   const productSoldOut = isProductSoldOut(product);
@@ -134,7 +154,7 @@ export function ProductCard({
             src={productImage(displayImage, { width: 400, height: 500 })}
             srcSet={productSrcSet(displayImage, CARD_WIDTHS, { heightRatio: 1.25 })}
             sizes={CARD_SIZES}
-            alt={matchingColor ? `${product.name} — ${matchingColor}` : product.name}
+            alt={shownColor ? `${product.name} — ${shownColor}` : product.name}
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}
             className={cn(
@@ -240,7 +260,7 @@ export function ProductCard({
                         key={c.name}
                         onClick={(e) => {
                           e.preventDefault();
-                          setColor(c.name);
+                          selectColor(c.name);
                         }}
                         title={isColorSoldOut(product, c.name) ? `${c.name} — Agotado` : c.name}
                         aria-label={isColorSoldOut(product, c.name) ? `${c.name} — Agotado` : c.name}
@@ -358,37 +378,74 @@ export function ProductCard({
             )}
           </div>
         </div>
-
-        {/* Color dots — decorativos para vista, con equivalente de texto para
-            lector de pantalla (no tenían ninguno: ni aria-label individual
-            ni alternativa agrupada, tarea 005). */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <span className="sr-only">
-            Colores disponibles: {product.colors.map((c) => c.name).join(", ")}
-          </span>
-          {product.colors.map((c) => (
-            <span
+      </Link>
+      {/* Colores (tarea 159): puntitos que cambian la foto de la tarjeta como vista
+          previa. Van FUERA del enlace al producto (un botón dentro de un enlace
+          no es válido) y solo son botones los colores que tienen foto propia y
+          cuando hay más de uno; el resto sigue siendo decorativo, con su texto
+          equivalente para lector de pantalla. */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span className="sr-only">
+          Colores disponibles: {product.colors.map((c) => c.name).join(", ")}
+        </span>
+        {product.colors.map((c) => {
+          const soldOut = isColorSoldOut(product, c.name);
+          const label = soldOut ? `${c.name} — Agotado` : c.name;
+          const canPreview = product.colors.length > 1 && Boolean(product.colorImages?.[c.name]);
+          if (!canPreview) {
+            return (
+              <span
+                key={c.name}
+                title={c.name}
+                aria-hidden="true"
+                className="h-3.5 w-3.5 rounded-full border border-line"
+                style={{ background: c.hex }}
+              />
+            );
+          }
+          return (
+            <button
               key={c.name}
-              title={c.name}
-              aria-hidden="true"
-              className="h-3.5 w-3.5 rounded-full border border-line"
+              type="button"
+              onClick={() => selectColor(c.name)}
+              onMouseEnter={() => preloadColor(c.name)}
+              onFocus={() => preloadColor(c.name)}
+              title={label}
+              aria-label={`Ver ${label}`}
+              aria-pressed={previewColor === c.name}
+              className={cn(
+                // El ::before agranda el área táctil sin mover el diseño.
+                "relative h-3.5 w-3.5 cursor-pointer rounded-full border transition-transform before:absolute before:-inset-1.5 before:content-['']",
+                previewColor === c.name
+                  ? "ring-2 ring-espresso ring-offset-2 ring-offset-sand"
+                  : "border-line hover:scale-110",
+                soldOut && "opacity-60",
+              )}
               style={{ background: c.hex }}
             />
-          ))}
-          {/* Precio de la promoción de temporada (tarea 148) en esta fila y no en
-              la del precio: ahí le quitaba espacio al nombre del producto. */}
-          {product.promoPreviewPrice !== undefined && (
-            <span className="ml-auto text-[13px] font-semibold text-clay">
-              {PROMO.name}: {formatPrice(product.promoPreviewPrice)}
-            </span>
-          )}
-          {product.onPromo && (
-            <span className="ml-auto text-[13px] font-semibold text-clay">
-              Precio {PROMO.name}
-            </span>
-          )}
-        </div>
-      </Link>
+          );
+        })}
+        {/* Precio de la promoción de temporada (tarea 148) en esta fila y no en
+            la del precio: ahí le quitaba espacio al nombre del producto. */}
+        {product.promoPreviewPrice !== undefined && (
+          <Link
+            to={`/producto/${product.slug}`}
+            tabIndex={-1}
+            className="ml-auto text-[13px] font-semibold text-clay"
+          >
+            {PROMO.name}: {formatPrice(product.promoPreviewPrice)}
+          </Link>
+        )}
+        {product.onPromo && (
+          <Link
+            to={`/producto/${product.slug}`}
+            tabIndex={-1}
+            className="ml-auto text-[13px] font-semibold text-clay"
+          >
+            Precio {PROMO.name}
+          </Link>
+        )}
+      </div>
     </article>
   );
 }
