@@ -19,7 +19,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 export default function AdminProductos({ loaderData }: Route.ComponentProps) {
   const { products } = loaderData;
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("Todas");
+  const [kind, setKind] = useState("Todos");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const deleteFetcher = useFetcher();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -55,17 +55,22 @@ export default function AdminProductos({ loaderData }: Route.ComponentProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const categories = ["Todas", ...new Set(products.map((p) => p.category))];
+  const kinds = [
+    "Todos",
+    ...[...new Set(products.map((p) => p.kind).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, "es"),
+    ),
+  ];
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return products.filter((p) => {
       const matchSearch =
         p.name.toLowerCase().includes(q) || p.baseSku.toLowerCase().includes(q);
-      const matchCat = category === "Todas" || p.category === category;
-      return matchSearch && matchCat;
+      const matchKind = kind === "Todos" || p.kind === kind;
+      return matchSearch && matchKind;
     });
-  }, [products, search, category]);
+  }, [products, search, kind]);
 
   const inputClass =
     "rounded-lg border border-line bg-bone px-4 py-2.5 text-sm text-espresso placeholder:text-muted focus:border-clay focus:outline-none";
@@ -81,10 +86,15 @@ export default function AdminProductos({ loaderData }: Route.ComponentProps) {
             onChange={(e) => setSearch(e.target.value)}
             className={cn(inputClass, "sm:max-w-xs")}
           />
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c === "Todas" ? "Todas las categorías" : c}
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+            aria-label="Filtrar por tipo"
+            className={inputClass}
+          >
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {k === "Todos" ? "Todos los tipos" : k}
               </option>
             ))}
           </select>
@@ -114,7 +124,7 @@ export default function AdminProductos({ loaderData }: Route.ComponentProps) {
                     Precio
                   </th>
                   <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted">
-                    Categoría
+                    Tipo
                   </th>
                   <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted">
                     Stock
@@ -176,7 +186,7 @@ export default function AdminProductos({ loaderData }: Route.ComponentProps) {
                         formatPrice(p.price)
                       )}
                     </td>
-                    <td className="px-5 py-3 text-sm capitalize text-muted">{p.category}</td>
+                    <td className="px-5 py-3 text-sm text-muted">{p.kind || "—"}</td>
                     <td className="px-5 py-3 text-sm">
                       <span className={p.totalStock === 0 ? "text-clay" : "text-espresso"}>
                         {p.totalStock}

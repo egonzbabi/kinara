@@ -38,6 +38,8 @@ export type AdminProductListItem = {
   slug: string;
   name: string;
   category: "mujer" | "hombre" | "accesorios";
+  /** Tipo de prenda (Top, Bottom, Chaqueta…): el que usa la tienda en /tienda?tipo=. */
+  kind: string;
   price: number | null;
   isDraft: boolean;
   totalStock: number;
@@ -106,6 +108,7 @@ export async function listAdminProducts(): Promise<AdminProductListItem[]> {
       slug: row.slug,
       name: row.name,
       category: row.category,
+      kind: row.kind,
       price: row.price,
       isDraft: row.is_draft,
       totalStock,
